@@ -40,27 +40,23 @@ def ingest_cpp_module_declarations(
 
 def _find_module_declarations(root_node: Node) -> list[tuple[Node, str]]:
     module_declarations: list[tuple[Node, str]] = []
-    stack = [root_node]
     module_decl_type = cs.TS_MODULE_DECLARATION
     cpp_decl_type = cs.CppNodeType.DECLARATION
     oneof_module = cs.ONEOF_MODULE
-    while stack:
-        node = stack.pop()
+    for node in root_node.children:
         node_type = node.type
         if node_type == module_decl_type:
             module_declarations.append((node, decode_node_stripped(node)))
         elif node_type == cpp_decl_type:
-            has_module = any(
+            if any(
                 child.type == oneof_module
                 or (
                     child.text
                     and safe_decode_with_fallback(child).strip() == oneof_module
                 )
                 for child in node.children
-            )
-            if has_module:
+            ):
                 module_declarations.append((node, decode_node_stripped(node)))
-        stack.extend(node.children)
     return module_declarations
 
 
