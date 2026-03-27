@@ -140,9 +140,9 @@ def _process_module_implementation(
 
 def find_cpp_exported_classes(root_node: Node) -> list[Node]:
     exported_class_nodes: list[Node] = []
-    stack = [root_node]
     func_def_type = cs.CppNodeType.FUNCTION_DEFINITION
     error_type = cs.TS_ERROR
+    stack = list(root_node.children)
     while stack:
         node = stack.pop()
         if node.type == func_def_type:
@@ -161,5 +161,6 @@ def find_cpp_exported_classes(root_node: Node) -> list[Node]:
                     or cs.CPP_EXPORT_STRUCT_PREFIX in node_text
                 ):
                     exported_class_nodes.append(node)
-        stack.extend(node.children)
+        elif node.type == cs.TS_NAMESPACE_DEFINITION:
+            stack.extend(node.children)
     return exported_class_nodes
