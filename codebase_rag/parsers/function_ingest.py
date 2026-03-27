@@ -112,6 +112,25 @@ class FunctionIngestMixin:
             func_node, module_qn, language, lang_config
         )
 
+    _module_prefix_cache: dict[tuple[Path, int], str] = {}
+
+    def _get_module_prefix(self, file_path: Path, fqn_config_id: int) -> str | None:
+        key = (file_path, fqn_config_id)
+        if key not in self._module_prefix_cache:
+            fqn_config = LANGUAGE_FQN_SPECS.get(
+                next(
+                    (k for k, v in LANGUAGE_FQN_SPECS.items() if id(v) == fqn_config_id),
+                    None,
+                )
+            )
+            if not fqn_config:
+                return None
+            module_parts = fqn_config.file_to_module_parts(file_path, self.repo_path)
+            self._module_prefix_cache[key] = cs.SEPARATOR_DOT.join(
+                [self.project_name] + module_parts
+            )
+        return self._module_prefix_cache[key]
+
     def _try_unified_fqn_resolution(
         self,
         func_node: Node,
@@ -122,13 +141,28 @@ class FunctionIngestMixin:
         if not fqn_config or not file_path:
             return None
 
-        func_qn = resolve_fqn_from_ast(
-            func_node, file_path, self.repo_path, self.project_name, fqn_config
-        )
-        if not func_qn:
+        func_name = fqn_config.get_name(func_node)
+        if not func_name:
             return None
 
-        func_name = func_qn.split(cs.SEPARATOR_DOT)[-1]
+        parts = [func_name]
+        current = func_node.parent
+        while current:
+            if current.type in fqn_config.scope_node_types:
+                if scope_name := fqn_config.get_name(current):
+                    parts.append(scope_name)
+            current = current.parent
+        parts.reverse()
+
+        key = (file_path, id(fqn_config))
+        if key not in self._module_prefix_cache:
+            module_parts = fqn_config.file_to_module_parts(file_path, self.repo_path)
+            self._module_prefix_cache[key] = cs.SEPARATOR_DOT.join(
+                [self.project_name] + module_parts
+            )
+        module_prefix = self._module_prefix_cache[key]
+
+        func_qn = f"{module_prefix}{cs.SEPARATOR_DOT}{cs.SEPARATOR_DOT.join(parts)}"
         is_exported = (
             cpp_utils.is_exported(func_node)
             if language == cs.SupportedLanguage.CPP
