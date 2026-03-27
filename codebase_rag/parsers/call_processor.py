@@ -68,12 +68,44 @@ class CallProcessor:
                     [self.project_name] + list(relative_path.parent.parts)
                 )
 
-            self._process_calls_in_functions(root_node, module_qn, language, queries)
-            self._process_calls_in_classes(root_node, module_qn, language, queries)
-            self._process_module_level_calls(root_node, module_qn, language, queries)
+            calls_query = queries[language].get(cs.QUERY_CALLS)
+            if not calls_query:
+                return
+            all_call_nodes = (
+                get_query_cursor(calls_query).captures(root_node).get(cs.CAPTURE_CALL, [])
+            )
+            if not all_call_nodes:
+                return
+
+            self._process_calls_in_functions(
+                root_node, module_qn, language, queries, all_call_nodes
+            )
+            self._process_calls_in_classes(
+                root_node, module_qn, language, queries, all_call_nodes
+            )
+            self._ingest_function_calls(
+                root_node,
+                module_qn,
+                cs.NodeLabel.MODULE,
+                module_qn,
+                language,
+                queries,
+                call_nodes=all_call_nodes,
+            )
 
         except Exception as e:
             logger.error(ls.CALL_PROCESSING_FAILED, path=file_path, error=e)
+
+    def _filter_calls_in_node(
+        self, all_call_nodes: list[Node], container: Node
+    ) -> list[Node]:
+        start = container.start_byte
+        end = container.end_byte
+        return [
+            n
+            for n in all_call_nodes
+            if start <= n.start_byte and n.end_byte <= end
+        ]
 
     def _process_calls_in_functions(
         self,
@@ -81,6 +113,7 @@ class CallProcessor:
         module_qn: str,
         language: cs.SupportedLanguage,
         queries: dict[cs.SupportedLanguage, LanguageQueries],
+        all_call_nodes: list[Node],
     ) -> None:
         result = get_function_captures(root_node, language, queries)
         if not result:
@@ -103,14 +136,17 @@ class CallProcessor:
             if func_qn := self._build_nested_qualified_name(
                 func_node, module_qn, func_name, lang_config
             ):
-                self._ingest_function_calls(
-                    func_node,
-                    func_qn,
-                    cs.NodeLabel.FUNCTION,
-                    module_qn,
-                    language,
-                    queries,
-                )
+                filtered = self._filter_calls_in_node(all_call_nodes, func_node)
+                if filtered:
+                    self._ingest_function_calls(
+                        func_node,
+                        func_qn,
+                        cs.NodeLabel.FUNCTION,
+                        module_qn,
+                        language,
+                        queries,
+                        call_nodes=filtered,
+                    )
 
     def _get_rust_impl_class_name(self, class_node: Node) -> str | None:
         class_name = self._get_node_name(class_node, cs.FIELD_TYPE)
@@ -139,6 +175,7 @@ class CallProcessor:
         module_qn: str,
         language: cs.SupportedLanguage,
         queries: dict[cs.SupportedLanguage, LanguageQueries],
+        all_call_nodes: list[Node],
     ) -> None:
         method_query = queries[language][cs.QUERY_FUNCTIONS]
         if not method_query:
@@ -155,15 +192,18 @@ class CallProcessor:
             if not method_name:
                 continue
             method_qn = f"{class_qn}{cs.SEPARATOR_DOT}{method_name}"
-            self._ingest_function_calls(
-                method_node,
-                method_qn,
-                cs.NodeLabel.METHOD,
-                module_qn,
-                language,
-                queries,
-                class_qn,
-            )
+            filtered = self._filter_calls_in_node(all_call_nodes, method_node)
+            if filtered:
+                self._ingest_function_calls(
+                    method_node,
+                    method_qn,
+                    cs.NodeLabel.METHOD,
+                    module_qn,
+                    language,
+                    queries,
+                    class_qn,
+                    call_nodes=filtered,
+                )
 
     def _process_calls_in_classes(
         self,
@@ -171,6 +211,7 @@ class CallProcessor:
         module_qn: str,
         language: cs.SupportedLanguage,
         queries: dict[cs.SupportedLanguage, LanguageQueries],
+        all_call_nodes: list[Node],
     ) -> None:
         query = queries[language][cs.QUERY_CLASSES]
         if not query:
@@ -187,19 +228,8 @@ class CallProcessor:
             class_qn = f"{module_qn}{cs.SEPARATOR_DOT}{class_name}"
             if body_node := class_node.child_by_field_name(cs.FIELD_BODY):
                 self._process_methods_in_class(
-                    body_node, class_qn, module_qn, language, queries
+                    body_node, class_qn, module_qn, language, queries, all_call_nodes
                 )
-
-    def _process_module_level_calls(
-        self,
-        root_node: Node,
-        module_qn: str,
-        language: cs.SupportedLanguage,
-        queries: dict[cs.SupportedLanguage, LanguageQueries],
-    ) -> None:
-        self._ingest_function_calls(
-            root_node, module_qn, cs.NodeLabel.MODULE, module_qn, language, queries
-        )
 
     def _get_call_target_name(self, call_node: Node) -> str | None:
         if func_child := call_node.child_by_field_name(cs.TS_FIELD_FUNCTION):
@@ -264,13 +294,15 @@ class CallProcessor:
         language: cs.SupportedLanguage,
         queries: dict[cs.SupportedLanguage, LanguageQueries],
         class_context: str | None = None,
+        call_nodes: list[Node] | None = None,
     ) -> None:
-        calls_query = queries[language].get(cs.QUERY_CALLS)
-        if not calls_query:
-            return
+        if call_nodes is None:
+            calls_query = queries[language].get(cs.QUERY_CALLS)
+            if not calls_query:
+                return
+            captures = get_query_cursor(calls_query).captures(caller_node)
+            call_nodes = captures.get(cs.CAPTURE_CALL, [])
 
-        captures = get_query_cursor(calls_query).captures(caller_node)
-        call_nodes = captures.get(cs.CAPTURE_CALL, [])
         if not call_nodes:
             return
 

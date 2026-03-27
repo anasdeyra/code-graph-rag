@@ -271,67 +271,6 @@ class StdlibExtractor:
     def _resolve_js_entity_module_path(
         self, parts: list[str], full_qualified_name: str
     ) -> str:
-        module_name = parts[0]
-        entity_name = parts[-1]
-
-        if _is_tool_available("node"):
-            try:
-                import os
-                import subprocess
-
-                node_script = """
-                    const moduleName = process.env.MODULE_NAME;
-                    const entityName = process.env.ENTITY_NAME;
-
-                    if (!moduleName || !entityName) {
-                        console.log(JSON.stringify({hasEntity: false, entityType: null}));
-                        process.exit(0);
-                    }
-
-                    try {
-                        const module = require(moduleName);
-                        const hasEntity = entityName in module;
-                        const entityType = hasEntity ? typeof module[entityName] : null;
-                        console.log(JSON.stringify({hasEntity, entityType}));
-                    } catch (e) {
-                        console.log(JSON.stringify({hasEntity: false, entityType: null}));
-                    }
-                    """
-
-                env = os.environ.copy()
-                env["MODULE_NAME"] = module_name
-                env["ENTITY_NAME"] = entity_name
-
-                subprocess_result = subprocess.run(
-                    ["node", "-e", node_script],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=5,
-                    env=env,
-                )
-
-                if subprocess_result.returncode == 0:
-                    data = json.loads(subprocess_result.stdout.strip())
-                    if data[cs.JSON_KEY_HAS_ENTITY] and data[
-                        cs.JSON_KEY_ENTITY_TYPE
-                    ] in {
-                        cs.TS_FIELD_FUNCTION,
-                        cs.TS_FIELD_OBJECT,
-                    }:
-                        module_path = cs.SEPARATOR_DOT.join(parts[:-1])
-                        _cache_stdlib_result(
-                            cs.SupportedLanguage.JS, full_qualified_name, module_path
-                        )
-                        return module_path
-
-            except (
-                subprocess.TimeoutExpired,
-                subprocess.CalledProcessError,
-                json.JSONDecodeError,
-            ):
-                pass
-
         result = cs.SEPARATOR_DOT.join(parts[:-1])
         _cache_stdlib_result(cs.SupportedLanguage.JS, full_qualified_name, result)
         return result
