@@ -81,11 +81,15 @@ class CallProcessor:
             all_call_nodes = sorted(raw_calls, key=lambda n: n.start_byte)
             call_starts = [n.start_byte for n in all_call_nodes]
 
+            call_name_cache: dict[int, str | None] = {}
+
             self._process_calls_in_functions(
-                root_node, module_qn, language, queries, all_call_nodes, call_starts
+                root_node, module_qn, language, queries, all_call_nodes, call_starts,
+                call_name_cache,
             )
             self._process_calls_in_classes(
-                root_node, module_qn, language, queries, all_call_nodes, call_starts
+                root_node, module_qn, language, queries, all_call_nodes, call_starts,
+                call_name_cache,
             )
             self._ingest_function_calls(
                 root_node,
@@ -95,6 +99,7 @@ class CallProcessor:
                 language,
                 queries,
                 call_nodes=all_call_nodes,
+                call_name_cache=call_name_cache,
             )
 
         except Exception as e:
@@ -120,6 +125,7 @@ class CallProcessor:
         queries: dict[cs.SupportedLanguage, LanguageQueries],
         all_call_nodes: list[Node],
         call_starts: list[int],
+        call_name_cache: dict[int, str | None] | None = None,
     ) -> None:
         result = get_function_captures(root_node, language, queries)
         if not result:
@@ -154,6 +160,7 @@ class CallProcessor:
                         language,
                         queries,
                         call_nodes=filtered,
+                        call_name_cache=call_name_cache,
                     )
 
     def _get_rust_impl_class_name(self, class_node: Node) -> str | None:
@@ -185,6 +192,7 @@ class CallProcessor:
         queries: dict[cs.SupportedLanguage, LanguageQueries],
         all_call_nodes: list[Node],
         call_starts: list[int],
+        call_name_cache: dict[int, str | None] | None = None,
     ) -> None:
         method_query = queries[language][cs.QUERY_FUNCTIONS]
         if not method_query:
@@ -214,6 +222,7 @@ class CallProcessor:
                     queries,
                     class_qn,
                     call_nodes=filtered,
+                    call_name_cache=call_name_cache,
                 )
 
     def _process_calls_in_classes(
@@ -224,6 +233,7 @@ class CallProcessor:
         queries: dict[cs.SupportedLanguage, LanguageQueries],
         all_call_nodes: list[Node],
         call_starts: list[int],
+        call_name_cache: dict[int, str | None] | None = None,
     ) -> None:
         query = queries[language][cs.QUERY_CLASSES]
         if not query:
@@ -241,7 +251,7 @@ class CallProcessor:
             if body_node := class_node.child_by_field_name(cs.FIELD_BODY):
                 self._process_methods_in_class(
                     body_node, class_qn, module_qn, language, queries,
-                    all_call_nodes, call_starts,
+                    all_call_nodes, call_starts, call_name_cache,
                 )
 
     def _get_call_target_name(self, call_node: Node) -> str | None:
@@ -308,6 +318,7 @@ class CallProcessor:
         queries: dict[cs.SupportedLanguage, LanguageQueries],
         class_context: str | None = None,
         call_nodes: list[Node] | None = None,
+        call_name_cache: dict[int, str | None] | None = None,
     ) -> None:
         if call_nodes is None:
             calls_query = queries[language].get(cs.QUERY_CALLS)
@@ -336,7 +347,13 @@ class CallProcessor:
 
             # (H) tree-sitter finds ALL call nodes including nested; no recursive processing needed
 
-            call_name = self._get_call_target_name(call_node)
+            nid = id(call_node) if call_name_cache is not None else 0
+            if call_name_cache is not None and nid in call_name_cache:
+                call_name = call_name_cache[nid]
+            else:
+                call_name = self._get_call_target_name(call_node)
+                if call_name_cache is not None:
+                    call_name_cache[nid] = call_name
             if not call_name:
                 continue
 
