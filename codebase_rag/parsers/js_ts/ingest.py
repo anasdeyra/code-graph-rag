@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loguru import logger
-from tree_sitter import Query, QueryCursor
+from tree_sitter import Query
 
 from ... import constants as cs
 from ... import logs as lg
@@ -16,7 +16,7 @@ from ...types_defs import (
     PropertyDict,
     SimpleNameLookup,
 )
-from ..utils import get_cached_query, safe_decode_text, safe_decode_with_fallback
+from ..utils import get_cached_query, get_query_cursor, safe_decode_text, safe_decode_with_fallback
 from .module_system import JsTsModuleSystemMixin
 from .utils import get_js_ts_language_obj
 
@@ -95,8 +95,7 @@ class JsTsIngestMixin(JsTsModuleSystemMixin):
         self, language_obj, root_node, module_qn
     ):
         query = get_cached_query(language_obj, cs.JS_PROTOTYPE_INHERITANCE_QUERY)
-        cursor = QueryCursor(query)
-        captures = cursor.captures(root_node)
+        captures = get_query_cursor(query).captures(root_node)
 
         child_classes = captures.get(cs.CAPTURE_CHILD_CLASS, [])
         parent_classes = captures.get(cs.CAPTURE_PARENT_CLASS, [])
@@ -146,8 +145,7 @@ class JsTsIngestMixin(JsTsModuleSystemMixin):
 
     def _process_prototype_method_captures(self, language_obj, root_node, module_qn):
         method_query = get_cached_query(language_obj, cs.JS_PROTOTYPE_METHOD_QUERY)
-        method_cursor = QueryCursor(method_query)
-        method_captures = method_cursor.captures(root_node)
+        method_captures = get_query_cursor(method_query).captures(root_node)
 
         constructor_names = method_captures.get(cs.CAPTURE_CONSTRUCTOR_NAME, [])
         method_names = method_captures.get(cs.CAPTURE_METHOD_NAME, [])
@@ -224,8 +222,7 @@ class JsTsIngestMixin(JsTsModuleSystemMixin):
     ) -> None:
         try:
             query = get_cached_query(language_obj, query_text)
-            cursor = QueryCursor(query)
-            captures = cursor.captures(root_node)
+            captures = get_query_cursor(query).captures(root_node)
 
             method_names = captures.get(cs.CAPTURE_METHOD_NAME, [])
             method_functions = captures.get(cs.CAPTURE_METHOD_FUNCTION, [])
@@ -361,8 +358,7 @@ class JsTsIngestMixin(JsTsModuleSystemMixin):
     ) -> None:
         try:
             query = get_cached_query(lang_query, query_text)
-            cursor = QueryCursor(query)
-            captures = cursor.captures(root_node)
+            captures = get_query_cursor(query).captures(root_node)
 
             method_names = captures.get(cs.CAPTURE_METHOD_NAME, [])
             member_exprs = captures.get(cs.CAPTURE_MEMBER_EXPR, [])

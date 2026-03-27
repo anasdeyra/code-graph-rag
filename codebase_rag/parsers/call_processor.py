@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from loguru import logger
-from tree_sitter import Node, QueryCursor
+from tree_sitter import Node
 
 from .. import constants as cs
 from .. import logs as ls
@@ -15,7 +15,7 @@ from .call_resolver import CallResolver
 from .cpp import utils as cpp_utils
 from .import_processor import ImportProcessor
 from .type_inference import TypeInferenceEngine
-from .utils import get_function_captures, is_method_node
+from .utils import get_function_captures, get_query_cursor, is_method_node
 
 
 class CallProcessor:
@@ -143,8 +143,7 @@ class CallProcessor:
         method_query = queries[language][cs.QUERY_FUNCTIONS]
         if not method_query:
             return
-        method_cursor = QueryCursor(method_query)
-        method_captures = method_cursor.captures(body_node)
+        method_captures = get_query_cursor(method_query).captures(body_node)
         method_nodes = method_captures.get(cs.CAPTURE_FUNCTION, [])
         for method_node in method_nodes:
             if not isinstance(method_node, Node):
@@ -176,8 +175,7 @@ class CallProcessor:
         query = queries[language][cs.QUERY_CLASSES]
         if not query:
             return
-        cursor = QueryCursor(query)
-        captures = cursor.captures(root_node)
+        captures = get_query_cursor(query).captures(root_node)
         class_nodes = captures.get(cs.CAPTURE_CLASS, [])
 
         for class_node in class_nodes:
@@ -271,13 +269,14 @@ class CallProcessor:
         if not calls_query:
             return
 
+        captures = get_query_cursor(calls_query).captures(caller_node)
+        call_nodes = captures.get(cs.CAPTURE_CALL, [])
+        if not call_nodes:
+            return
+
         local_var_types = self._resolver.type_inference.build_local_variable_type_map(
             caller_node, module_qn, language
         )
-
-        cursor = QueryCursor(calls_query)
-        captures = cursor.captures(caller_node)
-        call_nodes = captures.get(cs.CAPTURE_CALL, [])
 
         logger.debug(
             ls.CALL_FOUND_NODES,

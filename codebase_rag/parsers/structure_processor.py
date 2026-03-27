@@ -18,6 +18,7 @@ class StructureProcessor:
         "structural_elements",
         "unignore_paths",
         "exclude_paths",
+        "_all_package_indicators",
     )
 
     def __init__(
@@ -36,6 +37,11 @@ class StructureProcessor:
         self.structural_elements: dict[Path, str | None] = {}
         self.unignore_paths = unignore_paths
         self.exclude_paths = exclude_paths
+        indicators: set[str] = set()
+        for lang_queries in queries.values():
+            lang_config = lang_queries[cs.QUERY_CONFIG]
+            indicators.update(lang_config.package_indicators)
+        self._all_package_indicators = indicators
 
     def _get_parent_identifier(
         self, parent_rel_path: Path, parent_container_qn: str | None
@@ -64,13 +70,8 @@ class StructureProcessor:
             parent_container_qn = self.structural_elements.get(parent_rel_path)
 
             is_package = False
-            package_indicators: set[str] = set()
 
-            for lang_queries in self.queries.values():
-                lang_config = lang_queries[cs.QUERY_CONFIG]
-                package_indicators.update(lang_config.package_indicators)
-
-            for indicator in package_indicators:
+            for indicator in self._all_package_indicators:
                 if (root / indicator).exists():
                     is_package = True
                     break

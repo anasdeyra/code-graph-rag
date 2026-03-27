@@ -51,7 +51,7 @@ def get_function_captures(
     if not (query := lang_queries[cs.QUERY_FUNCTIONS]):
         return None
 
-    cursor = QueryCursor(query)
+    cursor = get_query_cursor(query)
     captures = cursor.captures(root_node)
     return FunctionCapturesResult(lang_config, captures)
 
@@ -69,8 +69,14 @@ def safe_decode_text(node: ASTNode | TreeSitterNodeProtocol | None) -> str | Non
     return str(text_bytes)
 
 
+_CURSOR_CACHE: dict[int, QueryCursor] = {}
+
+
 def get_query_cursor(query: Query) -> QueryCursor:
-    return QueryCursor(query)
+    qid = id(query)
+    if qid not in _CURSOR_CACHE:
+        _CURSOR_CACHE[qid] = QueryCursor(query)
+    return _CURSOR_CACHE[qid]
 
 
 def safe_decode_with_fallback(node: ASTNode | None, fallback: str = "") -> str:

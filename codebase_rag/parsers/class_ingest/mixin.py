@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loguru import logger
-from tree_sitter import Node, QueryCursor
+from tree_sitter import Node
 
 from ... import constants as cs
 from ... import logs
@@ -15,7 +15,7 @@ from ..java import utils as java_utils
 from ..py import resolve_class_name
 from ..rs import utils as rs_utils
 from ...utils.path_utils import cached_relative_path
-from ..utils import ingest_method, safe_decode_text
+from ..utils import get_query_cursor, ingest_method, safe_decode_text
 from . import cpp_modules
 from . import identity as id_
 from . import method_override as mo
@@ -96,8 +96,7 @@ class ClassIngestMixin:
             return
 
         lang_config: LanguageSpec = lang_queries[cs.QUERY_CONFIG]
-        cursor = QueryCursor(query)
-        captures = cursor.captures(root_node)
+        captures = get_query_cursor(query).captures(root_node)
         class_nodes = captures.get(cs.CAPTURE_CLASS, [])
         module_nodes = captures.get(cs.ONEOF_MODULE, [])
 
@@ -202,8 +201,7 @@ class ClassIngestMixin:
 
         file_path = self.module_qn_to_file_path.get(module_qn)
         lang_config: LanguageSpec = lang_queries[cs.QUERY_CONFIG]
-        method_cursor = QueryCursor(method_query)
-        method_captures = method_cursor.captures(body_node)
+        method_captures = get_query_cursor(method_query).captures(body_node)
         for method_node in method_captures.get(cs.CAPTURE_FUNCTION, []):
             if not isinstance(method_node, Node):
                 continue
@@ -236,8 +234,7 @@ class ClassIngestMixin:
             return
 
         lang_config: LanguageSpec = lang_queries[cs.QUERY_CONFIG]
-        method_cursor = QueryCursor(method_query)
-        method_captures = method_cursor.captures(body_node)
+        method_captures = get_query_cursor(method_query).captures(body_node)
         for method_node in method_captures.get(cs.CAPTURE_FUNCTION, []):
             if not isinstance(method_node, Node):
                 continue
