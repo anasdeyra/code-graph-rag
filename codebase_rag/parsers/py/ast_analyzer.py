@@ -10,7 +10,13 @@ from ... import constants as cs
 from ... import logs as lg
 from ...types_defs import LanguageQueries
 from ..js_ts.utils import find_method_in_ast as find_js_method_in_ast
-from ..utils import get_query_cursor, safe_decode_text
+from ..utils import get_cached_query, get_query_cursor, safe_decode_text
+
+_PY_TRAVERSE_QUERY = (
+    f"({cs.TS_PY_ASSIGNMENT}) @{cs.TS_PY_ASSIGNMENT} "
+    f"({cs.TS_PY_LIST_COMPREHENSION}) @{cs.TS_PY_LIST_COMPREHENSION} "
+    f"({cs.TS_PY_FOR_STATEMENT}) @{cs.TS_PY_FOR_STATEMENT}"
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -76,23 +82,30 @@ class PythonAstAnalyzerMixin(_AstBase):
     def _traverse_single_pass(
         self, node: Node, local_var_types: dict[str, str], module_qn: str
     ) -> None:
-        assignments: list[Node] = []
-        comprehensions: list[Node] = []
-        for_statements: list[Node] = []
+        py_queries = self.queries.get(cs.SupportedLanguage.PYTHON)
+        language_obj = py_queries.get(cs.QUERY_LANGUAGE) if py_queries else None
 
-        stack: list[Node] = [node]
-        while stack:
-            current = stack.pop()
-            node_type = current.type
-
-            if node_type == cs.TS_PY_ASSIGNMENT:
-                assignments.append(current)
-            elif node_type == cs.TS_PY_LIST_COMPREHENSION:
-                comprehensions.append(current)
-            elif node_type == cs.TS_PY_FOR_STATEMENT:
-                for_statements.append(current)
-
-            stack.extend(reversed(current.children))
+        if language_obj is not None:
+            query = get_cached_query(language_obj, _PY_TRAVERSE_QUERY)
+            captures = get_query_cursor(query).captures(node)
+            assignments = [n for n in captures.get(cs.TS_PY_ASSIGNMENT, []) if isinstance(n, Node)]
+            comprehensions = captures.get(cs.TS_PY_LIST_COMPREHENSION, [])
+            for_statements = captures.get(cs.TS_PY_FOR_STATEMENT, [])
+        else:
+            assignments = []
+            comprehensions = []
+            for_statements = []
+            stack: list[Node] = [node]
+            while stack:
+                current = stack.pop()
+                node_type = current.type
+                if node_type == cs.TS_PY_ASSIGNMENT:
+                    assignments.append(current)
+                elif node_type == cs.TS_PY_LIST_COMPREHENSION:
+                    comprehensions.append(current)
+                elif node_type == cs.TS_PY_FOR_STATEMENT:
+                    for_statements.append(current)
+                stack.extend(reversed(current.children))
 
         for assignment in assignments:
             self._process_assignment_simple(assignment, local_var_types, module_qn)
