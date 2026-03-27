@@ -102,8 +102,8 @@ class ProtobufFileIngestor:
             _REL_TYPE_CACHE[rel_type] = val
         rel_type_enum = _REL_TYPE_CACHE[rel_type]
 
-        source_id = str(from_spec[2])
-        target_id = str(to_spec[2])
+        source_id = from_spec[2]
+        target_id = to_spec[2]
 
         if not source_id or not target_id:
             return
