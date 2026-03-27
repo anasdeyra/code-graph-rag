@@ -555,11 +555,7 @@ class CallResolver:
     def _is_method_chain(self, call_name: str) -> bool:
         if cs.CHAR_PAREN_OPEN not in call_name or cs.CHAR_PAREN_CLOSE not in call_name:
             return False
-        parts = call_name.split(cs.SEPARATOR_DOT)
-        method_calls = sum(
-            cs.CHAR_PAREN_OPEN in part and cs.CHAR_PAREN_CLOSE in part for part in parts
-        )
-        return method_calls >= 1 and len(parts) >= 2
+        return call_name.count(cs.SEPARATOR_DOT) >= 1
 
     def _resolve_chained_call(
         self,

@@ -32,6 +32,10 @@ PATH_BASED_LABELS = frozenset({cs.NodeLabel.FOLDER, cs.NodeLabel.FILE})
 NAME_BASED_LABELS = frozenset({cs.NodeLabel.EXTERNAL_PACKAGE, cs.NodeLabel.PROJECT})
 
 
+_LABEL_CLASS_CACHE: dict[str, type | None] = {}
+_REL_TYPE_CACHE: dict[str, int] = {}
+
+
 class ProtobufFileIngestor:
     __slots__ = ("output_dir", "_nodes", "_relationships", "split_index")
 
@@ -55,9 +59,10 @@ class ProtobufFileIngestor:
         if not node_id or node_id in self._nodes:
             return
 
-        payload_message_class = getattr(pb, label, None)
+        if label not in _LABEL_CLASS_CACHE:
+            _LABEL_CLASS_CACHE[label] = getattr(pb, label, None)
+        payload_message_class = _LABEL_CLASS_CACHE[label]
         if not payload_message_class:
-            logger.warning(ls.PROTOBUF_NO_MESSAGE_CLASS.format(label=label))
             return
 
         payload_message = payload_message_class()
@@ -90,42 +95,36 @@ class ProtobufFileIngestor:
         to_spec: tuple[str, str, PropertyValue],
         properties: PropertyDict | None = None,
     ) -> None:
-        rel = pb.Relationship()
+        if rel_type not in _REL_TYPE_CACHE:
+            val = getattr(pb.Relationship.RelationshipType, rel_type, None)
+            if val is None:
+                val = pb.Relationship.RelationshipType.RELATIONSHIP_TYPE_UNSPECIFIED
+            _REL_TYPE_CACHE[rel_type] = val
+        rel_type_enum = _REL_TYPE_CACHE[rel_type]
 
-        rel_type_enum = getattr(pb.Relationship.RelationshipType, rel_type, None)
-        if rel_type_enum is None:
-            logger.warning(ls.PROTOBUF_UNKNOWN_REL_TYPE.format(rel_type=rel_type))
-            rel_type_enum = (
-                pb.Relationship.RelationshipType.RELATIONSHIP_TYPE_UNSPECIFIED
-            )
-        rel.type = rel_type_enum
+        source_id = str(from_spec[2])
+        target_id = str(to_spec[2])
 
-        from_label, _, from_val = from_spec
-        to_label, _, to_val = to_spec
-
-        rel.source_id = str(from_val)
-        rel.source_label = str(from_label)
-        rel.target_id = str(to_val)
-        rel.target_label = str(to_label)
-
-        if not rel.source_id.strip() or not rel.target_id.strip():
-            logger.warning(
-                ls.PROTOBUF_INVALID_REL.format(
-                    source_id=rel.source_id, target_id=rel.target_id
-                )
-            )
+        if not source_id or not target_id:
             return
+
+        unique_key = (source_id, rel_type_enum, target_id)
+        if unique_key in self._relationships:
+            if properties:
+                self._relationships[unique_key].properties.update(properties)
+            return
+
+        rel = pb.Relationship()
+        rel.type = rel_type_enum
+        rel.source_id = source_id
+        rel.source_label = str(from_spec[0])
+        rel.target_id = target_id
+        rel.target_label = str(to_spec[0])
 
         if properties:
             rel.properties.update(properties)
 
-        unique_key = (rel.source_id, rel.type, rel.target_id)
-        if unique_key in self._relationships:
-            if properties:
-                existing_rel = self._relationships[unique_key]
-                existing_rel.properties.update(properties)
-        else:
-            self._relationships[unique_key] = rel
+        self._relationships[unique_key] = rel
 
     def _flush_joint(self) -> None:
         index = pb.GraphCodeIndex()
