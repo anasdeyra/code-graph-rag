@@ -336,6 +336,8 @@ class PythonExpressionAnalyzerMixin(_ExprBase):
         )
         return self._find_class_in_scope(class_name, module_qn)
 
+    _self_assignment_cache: dict[tuple[int, str], dict[str, str] | None] = {}
+
     def _try_infer_from_self_assignments(
         self, attribute_name: str, module_qn: str
     ) -> str | None:
@@ -348,11 +350,20 @@ class PythonExpressionAnalyzerMixin(_ExprBase):
             if language != cs.SupportedLanguage.PYTHON:
                 return None
 
-            instance_vars: dict[str, str] = {}
-            self._analyze_self_assignments(root_node, instance_vars, module_qn)
+            cache_key = (id(root_node), module_qn)
+            cached = self._self_assignment_cache.get(cache_key)
+            if cached is None and cache_key not in self._self_assignment_cache:
+                instance_vars: dict[str, str] = {}
+                self._self_assignment_cache[cache_key] = None
+                self._analyze_self_assignments(root_node, instance_vars, module_qn)
+                self._self_assignment_cache[cache_key] = instance_vars
+                cached = instance_vars
+
+            if cached is None:
+                return None
 
             full_attr_name = f"{cs.PY_SELF_PREFIX}{attribute_name}"
-            return instance_vars.get(full_attr_name)
+            return cached.get(full_attr_name)
 
         except Exception as e:
             logger.debug(lg.PY_INFER_ATTR_FAILED, attr=attribute_name, error=e)
