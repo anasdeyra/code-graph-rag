@@ -77,7 +77,7 @@ class CallResolver:
         if cs.SEPARATOR_DOT in call_name and self._is_method_chain(call_name):
             return self._resolve_chained_call(call_name, module_qn, local_var_types)
 
-        use_cache = not local_var_types and not class_context
+        use_cache = not local_var_types
         if use_cache:
             cache_key = (call_name, module_qn)
             if cache_key in self._simple_resolution_cache:
