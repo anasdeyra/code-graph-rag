@@ -16,6 +16,9 @@ if TYPE_CHECKING:
     from ...language_spec import LanguageSpec
 
 
+_CLASS_MODULE_PREFIX_CACHE: dict[tuple[Path, int], str] = {}
+
+
 def resolve_class_identity(
     class_node: Node,
     module_qn: str,
@@ -26,14 +29,28 @@ def resolve_class_identity(
     project_name: str,
 ) -> tuple[str, str, bool] | None:
     if (fqn_config := LANGUAGE_FQN_SPECS.get(language)) and file_path:
-        if class_qn := resolve_fqn_from_ast(
-            class_node,
-            file_path,
-            repo_path,
-            project_name,
-            fqn_config,
-        ):
-            class_name = class_qn.split(cs.SEPARATOR_DOT)[-1]
+        class_name = fqn_config.get_name(class_node)
+        if class_name:
+            parts = [class_name]
+            current = class_node.parent
+            while current:
+                if current.type in fqn_config.scope_node_types:
+                    if scope_name := fqn_config.get_name(current):
+                        parts.append(scope_name)
+                current = current.parent
+            parts.reverse()
+
+            cache_key = (file_path, id(fqn_config))
+            if cache_key not in _CLASS_MODULE_PREFIX_CACHE:
+                module_parts = fqn_config.file_to_module_parts(file_path, repo_path)
+                _CLASS_MODULE_PREFIX_CACHE[cache_key] = cs.SEPARATOR_DOT.join(
+                    [project_name] + module_parts
+                )
+
+            class_qn = (
+                f"{_CLASS_MODULE_PREFIX_CACHE[cache_key]}"
+                f"{cs.SEPARATOR_DOT}{cs.SEPARATOR_DOT.join(parts)}"
+            )
             is_exported = language == cs.SupportedLanguage.CPP and (
                 class_node.type == cs.CppNodeType.FUNCTION_DEFINITION
                 or cpp_utils.is_exported(class_node)
