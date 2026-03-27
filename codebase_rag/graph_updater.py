@@ -433,52 +433,59 @@ class GraphUpdater:
 
         processed_since_flush = 0
 
-        with Progress(
-            SpinnerColumn(),
-            TextColumn(ls.PROGRESS_INDEXING_LABEL),
-            TextColumn("[progress.description]{task.description}"),
-            transient=True,
-            disable=not sys.stderr.isatty(),
-        ) as progress:
+        use_progress = sys.stderr.isatty()
+        if use_progress:
+            progress = Progress(
+                SpinnerColumn(),
+                TextColumn(ls.PROGRESS_INDEXING_LABEL),
+                TextColumn("[progress.description]{task.description}"),
+                transient=True,
+            )
+            progress.start()
             task = progress.add_task("", total=len(eligible_files))
 
-            for filepath in eligible_files:
-                file_key = str(cached_relative_path(filepath, self.repo_path))
-                current_file_keys.add(file_key)
+        for filepath in eligible_files:
+            file_key = str(cached_relative_path(filepath, self.repo_path))
+            current_file_keys.add(file_key)
 
-                current_hash, source_bytes = _read_and_hash_file(filepath)
-                new_hashes[file_key] = current_hash
+            current_hash, source_bytes = _read_and_hash_file(filepath)
+            new_hashes[file_key] = current_hash
 
-                if (
-                    not force
-                    and file_key in old_hashes
-                    and old_hashes[file_key] == current_hash
-                ):
-                    logger.debug(ls.FILE_HASH_UNCHANGED, path=file_key)
-                    skipped_count += 1
+            if (
+                not force
+                and file_key in old_hashes
+                and old_hashes[file_key] == current_hash
+            ):
+                logger.debug(ls.FILE_HASH_UNCHANGED, path=file_key)
+                skipped_count += 1
+                if use_progress:
                     progress.advance(task)
-                    continue
+                continue
 
-                if file_key in old_hashes:
-                    logger.debug(ls.FILE_HASH_CHANGED, path=file_key)
-                    self.remove_file_from_state(filepath)
-                else:
-                    logger.debug(ls.FILE_HASH_NEW, path=file_key)
+            if file_key in old_hashes:
+                logger.debug(ls.FILE_HASH_CHANGED, path=file_key)
+                self.remove_file_from_state(filepath)
+            else:
+                logger.debug(ls.FILE_HASH_NEW, path=file_key)
 
-                changed_count += 1
-                self._process_single_file(filepath, source_bytes)
+            changed_count += 1
+            self._process_single_file(filepath, source_bytes)
 
-                processed_since_flush += 1
-                if processed_since_flush >= settings.FILE_FLUSH_INTERVAL:
-                    logger.info(ls.PERIODIC_FLUSH.format(count=processed_since_flush))
-                    self.ingestor.flush_all()
-                    processed_since_flush = 0
+            processed_since_flush += 1
+            if processed_since_flush >= settings.FILE_FLUSH_INTERVAL:
+                logger.info(ls.PERIODIC_FLUSH.format(count=processed_since_flush))
+                self.ingestor.flush_all()
+                processed_since_flush = 0
 
+            if use_progress:
                 progress.update(
                     task,
                     advance=1,
                     description=ls.PROGRESS_FILES_PROCESSED.format(count=changed_count),
                 )
+
+        if use_progress:
+            progress.stop()
 
         deleted_keys = set(old_hashes.keys()) - current_file_keys
         if deleted_keys:
