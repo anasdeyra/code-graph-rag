@@ -40,26 +40,27 @@ def ingest_cpp_module_declarations(
 
 def _find_module_declarations(root_node: Node) -> list[tuple[Node, str]]:
     module_declarations: list[tuple[Node, str]] = []
-
-    def find_declarations(node: Node) -> None:
-        if node.type == cs.TS_MODULE_DECLARATION:
+    stack = [root_node]
+    module_decl_type = cs.TS_MODULE_DECLARATION
+    cpp_decl_type = cs.CppNodeType.DECLARATION
+    oneof_module = cs.ONEOF_MODULE
+    while stack:
+        node = stack.pop()
+        node_type = node.type
+        if node_type == module_decl_type:
             module_declarations.append((node, decode_node_stripped(node)))
-        elif node.type == cs.CppNodeType.DECLARATION:
+        elif node_type == cpp_decl_type:
             has_module = any(
-                child.type == cs.ONEOF_MODULE
+                child.type == oneof_module
                 or (
                     child.text
-                    and safe_decode_with_fallback(child).strip() == cs.ONEOF_MODULE
+                    and safe_decode_with_fallback(child).strip() == oneof_module
                 )
                 for child in node.children
             )
             if has_module:
                 module_declarations.append((node, decode_node_stripped(node)))
-
-        for child in node.children:
-            find_declarations(child)
-
-    find_declarations(root_node)
+        stack.extend(node.children)
     return module_declarations
 
 
@@ -143,27 +144,26 @@ def _process_module_implementation(
 
 def find_cpp_exported_classes(root_node: Node) -> list[Node]:
     exported_class_nodes: list[Node] = []
-
-    def traverse(node: Node) -> None:
-        if node.type == cs.CppNodeType.FUNCTION_DEFINITION:
+    stack = [root_node]
+    func_def_type = cs.CppNodeType.FUNCTION_DEFINITION
+    error_type = cs.TS_ERROR
+    while stack:
+        node = stack.pop()
+        if node.type == func_def_type:
             node_text = decode_node_stripped(node)
-
             if node_text.startswith(cs.CPP_EXPORT_PREFIXES):
+                found = False
                 for child in node.children:
-                    if child.type == cs.TS_ERROR and child.text:
+                    if child.type == error_type and child.text:
                         error_text = safe_decode_text(child)
                         if error_text in cs.CPP_EXPORTED_CLASS_KEYWORDS:
                             exported_class_nodes.append(node)
+                            found = True
                             break
-                else:
-                    if (
-                        cs.CPP_EXPORT_CLASS_PREFIX in node_text
-                        or cs.CPP_EXPORT_STRUCT_PREFIX in node_text
-                    ):
-                        exported_class_nodes.append(node)
-
-        for child in node.children:
-            traverse(child)
-
-    traverse(root_node)
+                if not found and (
+                    cs.CPP_EXPORT_CLASS_PREFIX in node_text
+                    or cs.CPP_EXPORT_STRUCT_PREFIX in node_text
+                ):
+                    exported_class_nodes.append(node)
+        stack.extend(node.children)
     return exported_class_nodes

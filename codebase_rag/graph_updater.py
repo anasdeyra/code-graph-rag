@@ -400,7 +400,14 @@ class GraphUpdater:
         hash_name = cs.HASH_CACHE_FILENAME
         exclude = self.exclude_paths
         unignore = self.unignore_paths
-        for dirpath, _dirnames, filenames in os.walk(repo_str):
+        ignore_patterns = cs.IGNORE_PATTERNS
+        for dirpath, dirnames, filenames in os.walk(repo_str):
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if d not in ignore_patterns
+                and (not exclude or d not in exclude)
+            ]
             for fname in filenames:
                 if fname == hash_name:
                     continue
