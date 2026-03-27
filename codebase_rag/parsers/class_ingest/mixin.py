@@ -14,6 +14,7 @@ from ...types_defs import ASTNode, PropertyDict
 from ..java import utils as java_utils
 from ..py import resolve_class_name
 from ..rs import utils as rs_utils
+from ...utils.path_utils import cached_relative_path
 from ..utils import ingest_method, safe_decode_text
 from . import cpp_modules
 from . import identity as id_
@@ -158,7 +159,7 @@ class ClassIngestMixin:
             cs.KEY_IS_EXPORTED: is_exported,
         }
         if file_path is not None:
-            class_props[cs.KEY_PATH] = file_path.relative_to(self.repo_path).as_posix()
+            class_props[cs.KEY_PATH] = cached_relative_path(file_path, self.repo_path).as_posix()
             class_props[cs.KEY_ABSOLUTE_PATH] = file_path.resolve().as_posix()
         self.ingestor.ensure_node_batch(node_type, class_props)
         self.function_registry[class_qn] = node_type

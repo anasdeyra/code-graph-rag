@@ -1,6 +1,17 @@
+from functools import lru_cache
 from pathlib import Path
 
 from .. import constants as cs
+
+
+@lru_cache(maxsize=4096)
+def cached_relative_path(filepath: Path, base: Path) -> Path:
+    return filepath.relative_to(base)
+
+
+@lru_cache(maxsize=4096)
+def cached_resolve_posix(filepath: Path) -> str:
+    return filepath.resolve().as_posix()
 
 
 def should_skip_path(

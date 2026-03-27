@@ -27,7 +27,7 @@ from .types_defs import (
 )
 from .utils.dependencies import has_semantic_dependencies
 from .utils.fqn_resolver import find_function_source_by_fqn
-from .utils.path_utils import should_skip_path
+from .utils.path_utils import cached_relative_path, should_skip_path
 from .utils.source_extraction import extract_source_with_fallback
 
 type FileHashCache = dict[str, str]
@@ -43,6 +43,10 @@ class FunctionRegistryTrie:
 
     def insert(self, qualified_name: QualifiedName, func_type: NodeType) -> None:
         self._entries[qualified_name] = func_type
+
+        if self._simple_name_lookup is not None:
+            simple_name = qualified_name.rsplit(cs.SEPARATOR_DOT, 1)[-1]
+            self._simple_name_lookup[simple_name].add(qualified_name)
 
         parts = qualified_name.split(cs.SEPARATOR_DOT)
         current: TrieNode = self.root
@@ -76,6 +80,11 @@ class FunctionRegistryTrie:
             return
 
         del self._entries[qualified_name]
+
+        if self._simple_name_lookup is not None:
+            simple_name = qualified_name.rsplit(cs.SEPARATOR_DOT, 1)[-1]
+            if simple_name in self._simple_name_lookup:
+                self._simple_name_lookup[simple_name].discard(qualified_name)
 
         parts = qualified_name.split(cs.SEPARATOR_DOT)
         self._cleanup_trie_path(parts, self.root)
@@ -155,10 +164,10 @@ class FunctionRegistryTrie:
         return [qn for qn, _ in matches]
 
     def find_ending_with(self, suffix: str) -> list[QualifiedName]:
-        if self._simple_name_lookup is not None and suffix in self._simple_name_lookup:
-            # (H) O(1) lookup using the simple_name_lookup index
-            return sorted(self._simple_name_lookup[suffix])
-        # (H) Fallback to linear scan if no index available
+        if self._simple_name_lookup is not None:
+            if suffix in self._simple_name_lookup:
+                return sorted(self._simple_name_lookup[suffix])
+            return []
         return sorted(
             qn for qn in self._entries.keys() if qn.endswith(f".{suffix}")
         )
@@ -344,7 +353,7 @@ class GraphUpdater:
             del self.ast_cache[file_path]
             logger.debug(ls.REMOVED_FROM_CACHE)
 
-        relative_path = file_path.relative_to(self.repo_path)
+        relative_path = cached_relative_path(file_path, self.repo_path)
         path_parts = (
             relative_path.parent.parts
             if file_path.name == cs.INIT_PY
@@ -415,11 +424,12 @@ class GraphUpdater:
             TextColumn(ls.PROGRESS_INDEXING_LABEL),
             TextColumn("[progress.description]{task.description}"),
             transient=True,
+            disable=not sys.stderr.isatty(),
         ) as progress:
             task = progress.add_task("", total=len(eligible_files))
 
             for filepath in eligible_files:
-                file_key = str(filepath.relative_to(self.repo_path))
+                file_key = str(cached_relative_path(filepath, self.repo_path))
                 current_file_keys.add(file_key)
 
                 current_hash = _hash_file(filepath)

@@ -25,6 +25,16 @@ if TYPE_CHECKING:
     from ..types_defs import FunctionRegistryTrieProtocol
 
 
+_COMPILED_QUERY_CACHE: dict[tuple[int, str], Query] = {}
+
+
+def get_cached_query(language_obj: object, pattern: str) -> Query:
+    key = (id(language_obj), pattern)
+    if key not in _COMPILED_QUERY_CACHE:
+        _COMPILED_QUERY_CACHE[key] = Query(language_obj, pattern)
+    return _COMPILED_QUERY_CACHE[key]
+
+
 class FunctionCapturesResult(NamedTuple):
     lang_config: LanguageSpec
     captures: dict[str, list[ASTNode]]
@@ -113,8 +123,10 @@ def ingest_method(
         cs.KEY_DOCSTRING: get_docstring_func(method_node),
     }
     if file_path is not None and repo_path is not None:
-        method_props[cs.KEY_PATH] = file_path.relative_to(repo_path).as_posix()
-        method_props[cs.KEY_ABSOLUTE_PATH] = file_path.resolve().as_posix()
+        from ..utils.path_utils import cached_relative_path, cached_resolve_posix
+
+        method_props[cs.KEY_PATH] = cached_relative_path(file_path, repo_path).as_posix()
+        method_props[cs.KEY_ABSOLUTE_PATH] = cached_resolve_posix(file_path)
 
     logger.info(logs.METHOD_FOUND.format(name=method_name, qn=method_qn))
     ingestor.ensure_node_batch(cs.NodeLabel.METHOD, method_props)
