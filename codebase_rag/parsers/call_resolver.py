@@ -17,6 +17,9 @@ _SEPARATOR_PATTERN = re.compile(r"[.:]|::")
 _CHAINED_METHOD_PATTERN = re.compile(r"\.([^.()]+)$")
 
 
+_QN_SPLIT_CACHE: dict[str, tuple[list[str], int]] = {}
+
+
 class CallResolver:
     __slots__ = (
         "function_registry",
@@ -269,8 +272,13 @@ class CallResolver:
         caller_len: int,
         caller_parent_prefix: str,
     ) -> int:
-        candidate_parts = candidate_qn.split(cs.SEPARATOR_DOT)
-        candidate_len = len(candidate_parts)
+        cached = _QN_SPLIT_CACHE.get(candidate_qn)
+        if cached is not None:
+            candidate_parts, candidate_len = cached
+        else:
+            candidate_parts = candidate_qn.split(cs.SEPARATOR_DOT)
+            candidate_len = len(candidate_parts)
+            _QN_SPLIT_CACHE[candidate_qn] = (candidate_parts, candidate_len)
         common_prefix = 0
         for i in range(min(caller_len, candidate_len)):
             if caller_parts[i] == candidate_parts[i]:
