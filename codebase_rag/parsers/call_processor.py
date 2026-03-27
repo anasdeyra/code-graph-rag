@@ -18,6 +18,14 @@ from .import_processor import ImportProcessor
 from .type_inference import TypeInferenceEngine
 from .utils import get_function_captures, get_query_cursor, is_method_node
 
+_TYPED_LANGUAGES = frozenset({
+    cs.SupportedLanguage.PYTHON,
+    cs.SupportedLanguage.JS,
+    cs.SupportedLanguage.TS,
+    cs.SupportedLanguage.JAVA,
+    cs.SupportedLanguage.LUA,
+})
+
 
 class CallProcessor:
     __slots__ = ("ingestor", "repo_path", "project_name", "_resolver")
@@ -330,8 +338,12 @@ class CallProcessor:
         if not call_nodes:
             return
 
-        local_var_types = self._resolver.type_inference.build_local_variable_type_map(
-            caller_node, module_qn, language
+        local_var_types = (
+            self._resolver.type_inference.build_local_variable_type_map(
+                caller_node, module_qn, language
+            )
+            if language in _TYPED_LANGUAGES
+            else None
         )
 
         logger.debug(
