@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -108,6 +109,14 @@ class ClassIngestMixin:
         if language == cs.SupportedLanguage.CPP:
             class_nodes.extend(self._find_cpp_exported_classes(root_node))
 
+        func_nodes_all = combined_captures.get(cs.CAPTURE_FUNCTION, []) if combined_captures else []
+        if func_nodes_all:
+            sorted_func_nodes = sorted(func_nodes_all, key=lambda n: n.start_byte)
+            func_node_starts = [n.start_byte for n in sorted_func_nodes]
+        else:
+            sorted_func_nodes = None
+            func_node_starts = None
+
         file_path = self.module_qn_to_file_path.get(module_qn)
 
         for class_node in class_nodes:
@@ -119,6 +128,8 @@ class ClassIngestMixin:
                     lang_queries,
                     lang_config,
                     file_path,
+                    sorted_func_nodes,
+                    func_node_starts,
                 )
 
         self._process_inline_modules(module_nodes, module_qn, lang_config)
@@ -131,6 +142,8 @@ class ClassIngestMixin:
         lang_queries: LanguageQueries,
         lang_config: LanguageSpec,
         file_path: Path | None,
+        sorted_func_nodes: list[Node] | None = None,
+        func_node_starts: list[int] | None = None,
     ) -> None:
         if language == cs.SupportedLanguage.RUST and class_node.type == cs.TS_IMPL_ITEM:
             self._ingest_rust_impl_methods(
@@ -184,7 +197,8 @@ class ClassIngestMixin:
             self.function_registry,
         )
         self._ingest_class_methods(
-            class_node, class_qn, language, lang_queries, file_path
+            class_node, class_qn, language, lang_queries, file_path,
+            sorted_func_nodes, func_node_starts,
         )
 
     def _ingest_rust_impl_methods(
@@ -232,15 +246,27 @@ class ClassIngestMixin:
         language: cs.SupportedLanguage,
         lang_queries: LanguageQueries,
         file_path: Path | None = None,
+        sorted_func_nodes: list[Node] | None = None,
+        func_node_starts: list[int] | None = None,
     ) -> None:
         body_node = class_node.child_by_field_name("body")
         method_query = lang_queries[cs.QUERY_FUNCTIONS]
-        if not body_node or not method_query:
+        if not body_node:
             return
 
         lang_config: LanguageSpec = lang_queries[cs.QUERY_CONFIG]
-        method_captures = get_query_cursor(method_query).captures(body_node)
-        for method_node in method_captures.get(cs.CAPTURE_FUNCTION, []):
+        if sorted_func_nodes is not None and func_node_starts is not None:
+            start = body_node.start_byte
+            end = body_node.end_byte
+            lo = bisect_left(func_node_starts, start)
+            hi = bisect_right(func_node_starts, end)
+            method_nodes = [n for n in sorted_func_nodes[lo:hi] if n.end_byte <= end]
+        else:
+            if not method_query:
+                return
+            method_captures = get_query_cursor(method_query).captures(body_node)
+            method_nodes = method_captures.get(cs.CAPTURE_FUNCTION, [])
+        for method_node in method_nodes:
             if not isinstance(method_node, Node):
                 continue
             if _is_nested_inside_function(method_node, body_node, lang_config):
