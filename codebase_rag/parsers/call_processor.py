@@ -12,6 +12,7 @@ from ..language_spec import LanguageSpec
 from ..services import IngestorProtocol
 from ..types_defs import FunctionRegistryTrieProtocol, LanguageQueries
 from ..utils.path_utils import cached_relative_path
+from ..parser_loader import COMBINED_FUNC_CLASS_QUERIES
 from .call_resolver import CallResolver
 from .cpp import utils as cpp_utils
 from .import_processor import ImportProcessor
@@ -91,13 +92,19 @@ class CallProcessor:
 
             call_name_cache: dict[int, str | None] = {}
 
+            combined_query = COMBINED_FUNC_CLASS_QUERIES.get(language)
+            if combined_query:
+                combined_captures = get_query_cursor(combined_query).captures(root_node)
+            else:
+                combined_captures = None
+
             self._process_calls_in_functions(
                 root_node, module_qn, language, queries, all_call_nodes, call_starts,
-                call_name_cache,
+                call_name_cache, combined_captures,
             )
             self._process_calls_in_classes(
                 root_node, module_qn, language, queries, all_call_nodes, call_starts,
-                call_name_cache,
+                call_name_cache, combined_captures,
             )
             self._ingest_function_calls(
                 root_node,
@@ -134,12 +141,16 @@ class CallProcessor:
         all_call_nodes: list[Node],
         call_starts: list[int],
         call_name_cache: dict[int, str | None] | None = None,
+        combined_captures: dict | None = None,
     ) -> None:
-        result = get_function_captures(root_node, language, queries)
-        if not result:
-            return
-
-        lang_config, captures = result
+        if combined_captures is not None:
+            lang_config = queries[language][cs.QUERY_CONFIG]
+            captures = combined_captures
+        else:
+            result = get_function_captures(root_node, language, queries)
+            if not result:
+                return
+            lang_config, captures = result
         func_nodes = captures.get(cs.CAPTURE_FUNCTION, [])
         for func_node in func_nodes:
             if not isinstance(func_node, Node):
@@ -242,12 +253,15 @@ class CallProcessor:
         all_call_nodes: list[Node],
         call_starts: list[int],
         call_name_cache: dict[int, str | None] | None = None,
+        combined_captures: dict | None = None,
     ) -> None:
-        query = queries[language][cs.QUERY_CLASSES]
-        if not query:
-            return
-        captures = get_query_cursor(query).captures(root_node)
-        class_nodes = captures.get(cs.CAPTURE_CLASS, [])
+        if combined_captures is not None:
+            class_nodes = combined_captures.get(cs.CAPTURE_CLASS, [])
+        else:
+            query = queries[language][cs.QUERY_CLASSES]
+            if not query:
+                return
+            class_nodes = get_query_cursor(query).captures(root_node).get(cs.CAPTURE_CLASS, [])
 
         for class_node in class_nodes:
             if not isinstance(class_node, Node):

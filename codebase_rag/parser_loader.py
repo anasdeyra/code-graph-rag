@@ -230,6 +230,9 @@ def _create_locals_query(
         return None
 
 
+COMBINED_FUNC_CLASS_QUERIES: dict[cs.SupportedLanguage, Query | None] = {}
+
+
 def _create_language_queries(
     language: Language,
     parser: Parser,
@@ -246,6 +249,11 @@ def _create_language_queries(
         lang_config.call_node_types, cs.CAPTURE_CALL
     )
     combined_import_patterns = _build_combined_import_pattern(lang_config)
+
+    combined_fc = f"{function_patterns} {class_patterns}".strip()
+    COMBINED_FUNC_CLASS_QUERIES[lang_name] = (
+        _create_optional_query(language, combined_fc) if combined_fc else None
+    )
 
     return LanguageQueries(
         functions=_create_optional_query(language, function_patterns),
