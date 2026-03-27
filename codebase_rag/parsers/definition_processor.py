@@ -13,8 +13,9 @@ from .dependency_parser import parse_dependencies
 from .function_ingest import FunctionIngestMixin
 from .handlers import get_handler
 from .js_ts.ingest import JsTsIngestMixin
+from ..parser_loader import COMBINED_FUNC_CLASS_QUERIES
 from ..utils.path_utils import cached_relative_path, cached_resolve_posix
-from .utils import safe_decode_with_fallback
+from .utils import get_query_cursor, safe_decode_with_fallback
 
 if TYPE_CHECKING:
     from ..services import IngestorProtocol
@@ -130,8 +131,21 @@ class DefinitionProcessor(
             )
             if language == cs.SupportedLanguage.CPP:
                 self._ingest_cpp_module_declarations(root_node, module_qn, file_path)
-            self._ingest_all_functions(root_node, module_qn, language, queries)
-            self._ingest_classes_and_methods(root_node, module_qn, language, queries)
+
+            combined_query = COMBINED_FUNC_CLASS_QUERIES.get(language)
+            combined_captures = (
+                get_query_cursor(combined_query).captures(root_node)
+                if combined_query
+                else None
+            )
+            self._ingest_all_functions(
+                root_node, module_qn, language, queries,
+                combined_captures=combined_captures,
+            )
+            self._ingest_classes_and_methods(
+                root_node, module_qn, language, queries,
+                combined_captures=combined_captures,
+            )
             self._ingest_object_literal_methods(root_node, module_qn, language, queries)
             self._ingest_commonjs_exports(root_node, module_qn, language, queries)
             if language in {cs.SupportedLanguage.JS, cs.SupportedLanguage.TS}:

@@ -63,12 +63,16 @@ class FunctionIngestMixin:
         module_qn: str,
         language: cs.SupportedLanguage,
         queries: dict[cs.SupportedLanguage, LanguageQueries],
+        combined_captures: dict | None = None,
     ) -> None:
-        result = get_function_captures(root_node, language, queries)
-        if not result:
-            return
-
-        lang_config, captures = result
+        if combined_captures is not None:
+            lang_config = queries[language][cs.QUERY_CONFIG]
+            captures = combined_captures
+        else:
+            result = get_function_captures(root_node, language, queries)
+            if not result:
+                return
+            lang_config, captures = result
         file_path = self.module_qn_to_file_path.get(module_qn)
 
         for func_node in captures.get(cs.CAPTURE_FUNCTION, []):
