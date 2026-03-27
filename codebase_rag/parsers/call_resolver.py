@@ -229,7 +229,10 @@ class CallResolver:
     def _try_resolve_via_trie(
         self, call_name: str, module_qn: str
     ) -> tuple[str, str] | None:
-        search_name = _SEPARATOR_PATTERN.split(call_name)[-1]
+        if cs.SEPARATOR_COLON not in call_name:
+            search_name = call_name.rsplit(cs.SEPARATOR_DOT, 1)[-1]
+        else:
+            search_name = _SEPARATOR_PATTERN.split(call_name)[-1]
         possible_matches = self.function_registry.find_ending_with(search_name)
         if not possible_matches:
             logger.debug(ls.CALL_UNRESOLVED, call_name=call_name)
