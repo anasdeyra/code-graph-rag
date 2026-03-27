@@ -29,7 +29,7 @@ _TYPED_LANGUAGES = frozenset({
 
 
 class CallProcessor:
-    __slots__ = ("ingestor", "repo_path", "project_name", "_resolver")
+    __slots__ = ("ingestor", "repo_path", "project_name", "_resolver", "_captures_cache")
 
     def __init__(
         self,
@@ -40,10 +40,12 @@ class CallProcessor:
         import_processor: ImportProcessor,
         type_inference: TypeInferenceEngine,
         class_inheritance: dict[str, list[str]],
+        func_class_captures_cache: dict[Path, dict] | None = None,
     ) -> None:
         self.ingestor = ingestor
         self.repo_path = repo_path
         self.project_name = project_name
+        self._captures_cache = func_class_captures_cache
 
         self._resolver = CallResolver(
             function_registry=function_registry,
@@ -92,11 +94,14 @@ class CallProcessor:
 
             call_name_cache: dict[int, str | None] = {}
 
-            combined_query = COMBINED_FUNC_CLASS_QUERIES.get(language)
-            if combined_query:
-                combined_captures = get_query_cursor(combined_query).captures(root_node)
+            if self._captures_cache and file_path in self._captures_cache:
+                combined_captures = self._captures_cache.pop(file_path)
             else:
-                combined_captures = None
+                combined_query = COMBINED_FUNC_CLASS_QUERIES.get(language)
+                if combined_query:
+                    combined_captures = get_query_cursor(combined_query).captures(root_node)
+                else:
+                    combined_captures = None
 
             self._process_calls_in_functions(
                 root_node, module_qn, language, queries, all_call_nodes, call_starts,
@@ -212,12 +217,19 @@ class CallProcessor:
         all_call_nodes: list[Node],
         call_starts: list[int],
         call_name_cache: dict[int, str | None] | None = None,
+        sorted_func_nodes: list[Node] | None = None,
+        func_node_starts: list[int] | None = None,
     ) -> None:
-        method_query = queries[language][cs.QUERY_FUNCTIONS]
-        if not method_query:
-            return
-        method_captures = get_query_cursor(method_query).captures(body_node)
-        method_nodes = method_captures.get(cs.CAPTURE_FUNCTION, [])
+        if sorted_func_nodes is not None and func_node_starts is not None:
+            method_nodes = self._filter_calls_in_node(
+                sorted_func_nodes, func_node_starts, body_node
+            )
+        else:
+            method_query = queries[language][cs.QUERY_FUNCTIONS]
+            if not method_query:
+                return
+            method_captures = get_query_cursor(method_query).captures(body_node)
+            method_nodes = method_captures.get(cs.CAPTURE_FUNCTION, [])
         for method_node in method_nodes:
             if not isinstance(method_node, Node):
                 continue
@@ -263,6 +275,14 @@ class CallProcessor:
                 return
             class_nodes = get_query_cursor(query).captures(root_node).get(cs.CAPTURE_CLASS, [])
 
+        func_nodes_all = combined_captures.get(cs.CAPTURE_FUNCTION, []) if combined_captures else []
+        if func_nodes_all:
+            sorted_func_nodes = sorted(func_nodes_all, key=lambda n: n.start_byte)
+            func_node_starts = [n.start_byte for n in sorted_func_nodes]
+        else:
+            sorted_func_nodes = None
+            func_node_starts = None
+
         for class_node in class_nodes:
             if not isinstance(class_node, Node):
                 continue
@@ -274,6 +294,7 @@ class CallProcessor:
                 self._process_methods_in_class(
                     body_node, class_qn, module_qn, language, queries,
                     all_call_nodes, call_starts, call_name_cache,
+                    sorted_func_nodes, func_node_starts,
                 )
 
     def _get_call_target_name(self, call_node: Node) -> str | None:

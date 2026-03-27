@@ -40,6 +40,7 @@ class DefinitionProcessor(
         simple_name_lookup: SimpleNameLookup,
         import_processor: ImportProcessor,
         module_qn_to_file_path: dict[str, Path],
+        func_class_captures_cache: dict[Path, dict] | None = None,
     ):
         super().__init__()
         self.ingestor = ingestor
@@ -49,6 +50,7 @@ class DefinitionProcessor(
         self.simple_name_lookup = simple_name_lookup
         self.import_processor = import_processor
         self.module_qn_to_file_path = module_qn_to_file_path
+        self._captures_cache = func_class_captures_cache
         self.class_inheritance: dict[str, list[str]] = {}
         self._handler = get_handler(cs.SupportedLanguage.PYTHON)
 
@@ -131,6 +133,12 @@ class DefinitionProcessor(
                 if combined_query
                 else None
             )
+
+            if combined_captures is not None and self._captures_cache is not None:
+                self._captures_cache[file_path] = {
+                    cs.CAPTURE_FUNCTION: combined_captures.get(cs.CAPTURE_FUNCTION, []),
+                    cs.CAPTURE_CLASS: combined_captures.get(cs.CAPTURE_CLASS, []),
+                }
 
             self.import_processor.parse_imports(
                 root_node, module_qn, language, queries,
