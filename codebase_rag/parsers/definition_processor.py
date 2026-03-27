@@ -13,7 +13,7 @@ from .dependency_parser import parse_dependencies
 from .function_ingest import FunctionIngestMixin
 from .handlers import get_handler
 from .js_ts.ingest import JsTsIngestMixin
-from ..parser_loader import COMBINED_FUNC_CLASS_QUERIES
+from ..parser_loader import COMBINED_FUNC_CLASS_IMPORT_QUERIES
 from ..utils.path_utils import cached_relative_path, cached_resolve_posix
 from .utils import get_query_cursor, safe_decode_with_fallback
 
@@ -125,19 +125,23 @@ class DefinitionProcessor(
                 (cs.NodeLabel.MODULE, cs.KEY_QUALIFIED_NAME, module_qn),
             )
 
-            self.import_processor.parse_imports(root_node, module_qn, language, queries)
+            combined_query = COMBINED_FUNC_CLASS_IMPORT_QUERIES.get(language)
+            combined_captures = (
+                get_query_cursor(combined_query).captures(root_node)
+                if combined_query
+                else None
+            )
+
+            self.import_processor.parse_imports(
+                root_node, module_qn, language, queries,
+                pre_captures=combined_captures,
+            )
             self._ingest_missing_import_patterns(
                 root_node, module_qn, language, queries
             )
             if language == cs.SupportedLanguage.CPP:
                 self._ingest_cpp_module_declarations(root_node, module_qn, file_path)
 
-            combined_query = COMBINED_FUNC_CLASS_QUERIES.get(language)
-            combined_captures = (
-                get_query_cursor(combined_query).captures(root_node)
-                if combined_query
-                else None
-            )
             self._ingest_all_functions(
                 root_node, module_qn, language, queries,
                 combined_captures=combined_captures,

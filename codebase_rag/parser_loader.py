@@ -231,6 +231,7 @@ def _create_locals_query(
 
 
 COMBINED_FUNC_CLASS_QUERIES: dict[cs.SupportedLanguage, Query | None] = {}
+COMBINED_FUNC_CLASS_IMPORT_QUERIES: dict[cs.SupportedLanguage, Query | None] = {}
 
 
 def _create_language_queries(
@@ -253,6 +254,14 @@ def _create_language_queries(
     combined_fc = f"{function_patterns} {class_patterns}".strip()
     COMBINED_FUNC_CLASS_QUERIES[lang_name] = (
         _create_optional_query(language, combined_fc) if combined_fc else None
+    )
+
+    combined_all_parts = [
+        p for p in [function_patterns, class_patterns, combined_import_patterns] if p.strip()
+    ]
+    combined_fci = " ".join(combined_all_parts)
+    COMBINED_FUNC_CLASS_IMPORT_QUERIES[lang_name] = (
+        _create_optional_query(language, combined_fci) if combined_fci else None
     )
 
     return LanguageQueries(
