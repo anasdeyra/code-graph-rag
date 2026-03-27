@@ -185,13 +185,16 @@ def is_method_node(func_node: ASTNode, lang_config: LanguageSpec) -> bool:
     if not isinstance(current, Node):
         return False
 
-    while current and current.type not in lang_config.module_node_types:
-        if (
-            current.type in lang_config.function_node_types
-            and current.child_by_field_name(cs.FIELD_BODY) is not None
-        ):
+    class_types = lang_config.class_node_types
+    func_types = lang_config.function_node_types
+
+    for _ in range(4):
+        node_type = current.type
+        if node_type in func_types:
             return False
-        if current.type in lang_config.class_node_types:
+        if node_type in class_types:
             return True
         current = current.parent
+        if current is None:
+            return False
     return False
