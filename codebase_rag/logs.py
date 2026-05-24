@@ -349,6 +349,10 @@ CODE_TOOL_RETRIEVE = "[Tool:GetCode] Retrieving code for: {name}"
 FILE_EDITOR_INIT = "FileEditor initialized with root: {root}"
 FILE_READER_INIT = "FileReader initialized with root: {root}"
 SHELL_COMMANDER_INIT = "ShellCommander initialized with root: {root}"
+GIT_INDEX_LOCK_REMOVED = "Removed stale git index lock at {path}"
+GIT_INDEX_LOCK_REMOVE_FAILED = (
+    "Failed to remove stale git index lock at {path}: {error}"
+)
 
 # (H) Tool error logs
 FILE_EDITOR_WARN = "[FileEditor] {msg}"

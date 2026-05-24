@@ -1802,6 +1802,9 @@ HASH_CACHE_FILENAME = ".cgr-hash-cache.json"
 DIR_MTIMES_FILENAME = ".cgr-dir-mtimes.json"
 ROOT_DIR_KEY = "."
 JSON_EMPTY_OBJECT = "{}"
+GIT_EXECUTABLE_NAME = "git"
+GIT_DIR_NAME = ".git"
+GIT_INDEX_LOCK_NAME = "index.lock"
 
 # (H) Import processor cache config
 IMPORT_CACHE_TTL = 3600

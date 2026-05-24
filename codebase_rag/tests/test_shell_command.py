@@ -20,6 +20,7 @@ from codebase_rag.tools.shell_command import (
     _is_dangerous_rm,
     _is_dangerous_rm_path,
     _parse_command,
+    _remove_stale_git_index_lock,
     _requires_approval,
     _validate_segment,
     create_shell_command_tool,
@@ -197,6 +198,23 @@ class TestShellCommanderExecute:
         result = await shell_commander.execute("cat cat_test.txt")
         assert result.return_code == 0
         assert "File content here" in result.stdout
+
+
+class TestRemoveStaleGitIndexLock:
+    def test_removes_existing_lock(self, tmp_path: Path) -> None:
+        git_dir = tmp_path / ".git"
+        git_dir.mkdir()
+        lock_path = git_dir / "index.lock"
+        lock_path.write_text("", encoding="utf-8")
+        _remove_stale_git_index_lock(tmp_path)
+        assert not lock_path.exists()
+
+    def test_no_op_when_no_lock(self, tmp_path: Path) -> None:
+        (tmp_path / ".git").mkdir()
+        _remove_stale_git_index_lock(tmp_path)
+
+    def test_no_op_when_no_git_dir(self, tmp_path: Path) -> None:
+        _remove_stale_git_index_lock(tmp_path)
 
 
 class TestCreateShellCommandTool:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import re
 import shlex
@@ -29,6 +30,16 @@ SEGMENT_PATTERNS_COMPILED = tuple(
     (re.compile(pattern, re.IGNORECASE), reason)
     for pattern, reason in cs.SHELL_DANGEROUS_PATTERNS_SEGMENT
 )
+
+
+def _remove_stale_git_index_lock(project_root: Path) -> None:
+    lock_path = project_root / cs.GIT_DIR_NAME / cs.GIT_INDEX_LOCK_NAME
+    try:
+        if lock_path.is_file():
+            lock_path.unlink(missing_ok=True)
+            logger.warning(ls.GIT_INDEX_LOCK_REMOVED.format(path=lock_path))
+    except OSError as e:
+        logger.warning(ls.GIT_INDEX_LOCK_REMOVE_FAILED.format(path=lock_path, error=e))
 
 
 def _is_outside_single_quotes(command: str, pos: int) -> bool:
@@ -317,10 +328,16 @@ class ShellCommander:
                 stdout, stderr = await asyncio.wait_for(
                     proc.communicate(input=input_data), timeout=remaining_timeout
                 )
-            except TimeoutError:
-                proc.kill()
-                await proc.wait()
-                raise
+            finally:
+                if proc.returncode is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        proc.kill()
+                    with contextlib.suppress(
+                        asyncio.CancelledError, ProcessLookupError
+                    ):
+                        await proc.wait()
+                    if Path(executable).name == cs.GIT_EXECUTABLE_NAME:
+                        _remove_stale_git_index_lock(self.project_root)
 
             last_return_code = (
                 proc.returncode
